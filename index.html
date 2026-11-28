@@ -116,6 +116,7 @@ td.a{text-align:right;white-space:nowrap}td.a button{min-height:36px;padding:4px
 </div></div>
 <div class="toast" id="toast"><span id="tmsg"></span><button id="tbtn" hidden>Vrátit</button></div>
 
+<script src="https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/iife/reader/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@undecaf/zbar-wasm@0.11.0/dist/inlined/index.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.mini.min.js"></script>
 <script>
@@ -133,7 +134,8 @@ function luhn(s){let t=0;for(let i=0;i<s.length;i++){let d=+s[s.length-1-i];if(i
 function classify(raw){
   const s=String(raw).replace(/[\u0000-\u001f]/g,' ').trim(),f={};
   const icc=s.match(/(?<!\d)89\d{17,18}(?!\d)/);if(icc)f.iccid=icc[0];
-  for(const m of s.matchAll(/(?<!\d)\d{15}(?!\d)/g))if(luhn(m[0])){f.imei=m[0];break}
+  const im=s.match(/IMEI\s*[:=]?\s*(\d{15})(?!\d)/i);if(im)f.imei=im[1];
+  else for(const m of s.matchAll(/(?<!\d)\d{15}(?!\d)/g))if(luhn(m[0])){f.imei=m[0];break}
   const tr=s.match(/(?<![A-Z0-9])TR[-\s]?(?=[0-9A-Z]*\d)[0-9A-Z]{2,}(?![A-Z0-9])/i);if(tr)f.tr=tr[0].replace(/[-\s]/g,'').toUpperCase();
   return f;
 }
@@ -161,14 +163,21 @@ async function makeDetector(){
     const sup=await BarcodeDetector.getSupportedFormats();const f=want.filter(x=>sup.includes(x));
     return f.length?new BarcodeDetector({formats:f}):null}catch(e){return null}
 }
+// zxing-cpp (WebAssembly) čte Data Matrix ze štítku SWAN2 i QR; zbar spolehlivě čte čárové kódy SIM – běží oba
+let zx=false;
+if(window.ZXingWASM)ZXingWASM.prepareZXingModule({overrides:{locateFile:(p,pre)=>p.endsWith('.wasm')?'https://cdn.jsdelivr.net/npm/zxing-wasm@2.2.4/dist/reader/'+p:pre+p},fireImmediately:true}).then(()=>{zx=true}).catch(()=>{});
+const ZF=['QRCode','MicroQRCode','DataMatrix','Code128','Code39','Code93','EAN-13','EAN-8','UPC-A','Aztec','PDF417'];
 async function readFrame(){
   const w=video.videoWidth,h=video.videoHeight;if(!w)return [];
-  if(det){try{return (await det.detect(video)).map(b=>b.rawValue).filter(Boolean)}catch(e){det=null}}
-  if(!window.zbarWasm)return [];
-  const s=Math.min(1,1280/Math.max(w,h));cv.width=Math.round(w*s);cv.height=Math.round(h*s);
+  const out=new Set();
+  if(det){try{for(const b of await det.detect(video))if(b.rawValue)out.add(b.rawValue)}catch(e){det=null}}
+  if(!zx&&!window.zbarWasm)return [...out];
+  const s=Math.min(1,1600/Math.max(w,h));cv.width=Math.round(w*s);cv.height=Math.round(h*s);
   cx.drawImage(video,0,0,cv.width,cv.height);
-  const sy=await zbarWasm.scanImageData(cx.getImageData(0,0,cv.width,cv.height));
-  return sy.map(x=>x.decode()).filter(Boolean);
+  const id=cx.getImageData(0,0,cv.width,cv.height);
+  if(zx){try{for(const b of await ZXingWASM.readBarcodes(id,{formats:ZF,tryHarder:true,tryRotate:true,tryInvert:false,maxNumberOfSymbols:8}))if(b.isValid&&b.text)out.add(b.text)}catch(e){zx=false}}
+  if(window.zbarWasm){try{for(const x of await zbarWasm.scanImageData(id)){const t=x.decode();if(t)out.add(t)}}catch(e){}}
+  return [...out];
 }
 async function loop(){
   while(running){
