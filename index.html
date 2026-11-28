@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#06222e">
+<title>SWAN2 skener</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: terénní nástroj pro jednu ruku – namířit, pípne, potvrdit
+   IDEA: hledáček fotoaparátu nad štítkem záznamu centrály
+   PICTURE: živý obraz kamery s rámečkem, pod ním karta se třemi kolonkami
+   COLOUR and TYPE: ink #06222e, ice #dff1f7, akcent #ff2e7e; Space Grotesk + Inter
+   LAYOUT: kamera nahoře, aktuální záznam, potvrzovací panel zespodu, tabulka a export */
+:root{color-scheme:light dark;--bg:light-dark(#dff1f7,#06222e);--ink:light-dark(#06222e,#e6f4f9);--card:light-dark(#fff,#0c3241);--line:light-dark(#b9dbe6,#1d4c5e);--mut:light-dark(#4b6b77,#93b7c4);--acc:#ff2e7e;--ok:light-dark(#0b7a4b,#4fd69b);--warn:light-dark(#a35a00,#ffb547);--soft:light-dark(#eef8fb,#0f3a4b)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left)}
+.wrap{max-width:640px;margin:0 auto;padding:14px 14px 110px}
+h1,h2{font-family:"Space Grotesk",Inter,sans-serif;font-weight:500;line-height:1.05;margin:0}
+h1{font-size:26px}h2{font-size:20px}
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.cnt{color:var(--mut);font-size:14px;white-space:nowrap}
+.cam{position:relative;background:#06222e;border-radius:18px;overflow:hidden;aspect-ratio:4/3;display:grid;place-items:center}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.cam .guide{position:absolute;inset:18% 8%;border:3px solid #ffffffcc;border-radius:14px;box-shadow:0 0 0 999px #06222e55;pointer-events:none;transition:border-color .15s}
+.cam.hit .guide{border-color:var(--acc)}
+.cam .hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;color:#fff;font-size:14px;text-shadow:0 1px 3px #000}
+.cam .tools{position:absolute;top:10px;right:10px;display:flex;gap:8px}
+.cam .tools button{min-height:40px;font-size:14px;background:#06222ecc;color:#fff;border-color:#ffffff88}
+.cam .start{position:relative;z-index:1;text-align:center;color:#dff1f7;padding:20px}
+.cam .start p{margin:10px 0 0;font-size:14px;color:#93b7c4}
+.card{background:var(--card);border-radius:18px;padding:6px 16px;margin-top:12px}
+.slot{display:grid;grid-template-columns:7.5em minmax(0,1fr) auto;align-items:center;gap:8px;padding:10px 0;border-bottom:1px dashed var(--line)}
+.slot:last-child{border-bottom:0}
+.slot label{font-size:13px;color:var(--mut);font-weight:500}
+.slot input{width:100%;font:500 18px/1.2 "Space Grotesk",Inter,monospace;color:var(--ink);background:var(--soft);border:2px solid transparent;border-radius:10px;padding:8px 10px;min-height:44px}
+.slot input:focus{outline:none;border-color:var(--acc)}
+.slot .v{font:500 17px "Space Grotesk",monospace;word-break:break-all}
+.slot .v:empty::before{content:'čeká na sken';color:var(--mut);font:14px Inter,sans-serif}
+.slot .st{font-size:18px;color:var(--ok);width:1.2em;text-align:center}
+button{font:600 16px Inter,sans-serif;min-height:48px;border-radius:12px;border:2px solid var(--ink);background:transparent;color:var(--ink);padding:10px 14px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+button:disabled{opacity:.4}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.status{min-height:22px;margin:10px 2px 0;font-size:14px;color:var(--mut)}
+.warn{color:var(--warn)}.ok{color:var(--ok)}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-radius:20px 20px 0 0;box-shadow:0 -10px 40px #06222e66;padding:18px 16px calc(16px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .18s}
+.sheet.on{transform:none}
+.sheet .in{max-width:640px;margin:0 auto}
+.sheet small{color:var(--mut);font-size:13px}
+.sheet .f{margin:8px 0}
+.sheet .f b{display:block;font:500 26px/1.15 "Space Grotesk",monospace;word-break:break-all;margin-top:2px}
+.sheet .f .warn{font-size:14px}
+.sheet .act{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.sheet .act.many{grid-template-columns:repeat(2,minmax(0,1fr))}
+.sheet .act .acc{min-height:58px;font-size:18px}
+section{margin-top:26px}
+.sec-h{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+table{width:100%;border-collapse:collapse;background:var(--card);border-radius:14px;overflow:hidden;font-size:14px}
+th{text-align:left;font-weight:600;color:var(--mut);font-size:12px;padding:10px 8px;border-bottom:1px solid var(--line)}
+td{padding:9px 8px;border-bottom:1px solid var(--line);font-family:"Space Grotesk",monospace}
+td.n{color:var(--mut)}td.dup{color:var(--warn)}
+td.a{text-align:right;white-space:nowrap}td.a button{min-height:36px;padding:4px 10px;font-size:13px;border-width:1.5px;margin-left:4px}
+.empty{background:var(--card);border-radius:14px;padding:20px;color:var(--mut);text-align:center}
+.export{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding:10px 14px calc(10px + env(safe-area-inset-bottom))}
+.export div{max-width:640px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%);z-index:6;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;display:flex;gap:12px;align-items:center;max-width:92vw;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1;pointer-events:auto}
+.toast button{min-height:34px;border-color:var(--bg);color:var(--bg);font-size:13px;padding:4px 10px}
+.note{font-size:13px;color:var(--mut);margin-top:16px}
+@media(prefers-reduced-motion:reduce){.sheet,.toast,.cam .guide{transition:none}}
+@media(max-width:600px){table{font-size:13px}thead{display:none}tr{display:grid;padding:8px 10px;border-bottom:1px solid var(--line)}td{display:flow-root;border:0;padding:2px 0 2px 6.5em;word-break:break-all}td::before{content:attr(data-l);float:left;width:6em;margin-left:-6.5em;font:12px Inter,sans-serif;color:var(--mut)}td.n{padding-left:0;font-weight:600;color:var(--ink)}td.n::before{content:'Řádek ';float:none;margin:0;width:auto;font-weight:600;color:var(--ink);font-size:13px}td.a{padding-left:0}td.a::before{display:none}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top"><h1>SWAN2 skener</h1><span class="cnt" id="cnt">0 řádků</span></div>
+
+  <div class="cam" id="cam">
+    <video id="video" playsinline muted hidden></video>
+    <div class="guide" hidden id="guide"></div>
+    <div class="hint" id="hint" hidden>Namiř na čárový nebo QR kód</div>
+    <div class="tools" id="tools" hidden><button id="torch" hidden>Světlo</button><button id="stop">Zastavit</button></div>
+    <div class="start" id="startBox">
+      <button class="acc" id="start" style="min-height:60px;font-size:18px;padding:12px 26px">Spustit kameru</button>
+      <p id="camErr">Kamera se zapne po klepnutí. Prohlížeč se zeptá na povolení.</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="slot"><label for="f-tr">Centrála</label><input id="f-tr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="první, např. TR001"><span class="st" id="s-tr"></span></div>
+    <div class="slot"><label>IMEI</label><span class="v" id="v-imei"></span><span class="st" id="s-imei"></span></div>
+    <div class="slot"><label>ICCID SIM</label><span class="v" id="v-iccid"></span><span class="st" id="s-iccid"></span></div>
+  </div>
+  <div class="status" id="status" aria-live="polite">Zadej číslo první centrály, spusť kameru a namiř na IMEI a SIM kartu.</div>
+
+  <section>
+    <div class="sec-h"><h2>Uložené řádky</h2><button id="wipe" style="min-height:40px;font-size:14px">Smazat vše</button></div>
+    <div id="list"></div>
+    <p class="note">Číslo centrály se po každém uloženém řádku zvýší o 1 (TR009 → TR010). Když nesedí, přepiš ho a pokračuje se od nové hodnoty. Kód se pozná podle obsahu: 15 číslic s platnou kontrolní číslicí = IMEI, 19–20 číslic začínajících 89 = ICCID, TR + číslo = centrála. Data zůstávají jen v tomto telefonu a prohlížeči – po skončení stáhni Excel.</p>
+  </section>
+</div>
+
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sh-t"><div class="in">
+  <small id="sh-t">Načteno – je to správně?</small>
+  <div id="sh-body"></div>
+  <div class="act" id="sh-act"></div>
+</div></div>
+
+<div class="export"><div>
+  <button class="pri" id="xlsx" disabled>Stáhnout Excel</button>
+  <button id="copy" disabled>Kopírovat tabulku</button>
+</div></div>
+<div class="toast" id="toast"><span id="tmsg"></span><button id="tbtn" hidden>Vrátit</button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@undecaf/zbar-wasm@0.11.0/dist/inlined/index.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.mini.min.js"></script>
+<script>
+{
+const K=['tr','imei','iccid'],NAME={tr:'Centrála',imei:'IMEI',iccid:'ICCID SIM'};
+const $=id=>document.getElementById(id);
+const LS='swan2-live-v1';
+let st={rows:[],cur:{tr:'',imei:'',iccid:''},nextTr:'',edit:null};
+try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s&&Array.isArray(s.rows))st=Object.assign(st,s)}catch(e){}
+const persist=()=>{try{localStorage.setItem(LS,JSON.stringify(st))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- rozpoznání ----------
+function luhn(s){let t=0;for(let i=0;i<s.length;i++){let d=+s[s.length-1-i];if(i%2){d*=2;if(d>9)d-=9}t+=d}return t%10===0}
+function classify(raw){
+  const s=String(raw).replace(/[\u0000-\u001f]/g,' ').trim(),f={};
+  const icc=s.match(/(?<!\d)89\d{17,18}(?!\d)/);if(icc)f.iccid=icc[0];
+  for(const m of s.matchAll(/(?<!\d)\d{15}(?!\d)/g))if(luhn(m[0])){f.imei=m[0];break}
+  const tr=s.match(/(?<![A-Z0-9])TR[-\s]?(?=[0-9A-Z]*\d)[0-9A-Z]{2,}(?![A-Z0-9])/i);if(tr)f.tr=tr[0].replace(/[-\s]/g,'').toUpperCase();
+  return f;
+}
+function incTr(v){const m=String(v||'').match(/^(.*?)(\d+)$/);if(!m)return '';return m[1]+(BigInt(m[2])+1n).toString().padStart(m[2].length,'0')}
+const dupRow=(k,v,skip)=>v?st.rows.findIndex((r,i)=>i!==skip&&r[k]===v):-1;
+
+// ---------- zvuk ----------
+let ac=null;
+function audioInit(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch(e){}}
+function beep(n=1){
+  try{navigator.vibrate&&navigator.vibrate(n>1?[80,60,80]:120)}catch(e){}
+  if(!ac)return;
+  for(let i=0;i<n;i++){const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+i*.16;
+    o.type='square';o.frequency.value=n>1?1400:1900;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.25,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.12);
+    o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.13)}
+}
+
+// ---------- kamera a čtení ----------
+const video=$('video');let stream=null,track=null,running=false,paused=false,det=null,torchOn=false;
+const cv=document.createElement('canvas'),cx=cv.getContext('2d',{willReadFrequently:true});
+const ignore=new Map(); // text -> do kdy ignorovat
+async function makeDetector(){
+  if(!('BarcodeDetector' in window))return null;
+  try{const want=['qr_code','code_128','code_39','code_93','data_matrix','ean_13','ean_8','upc_a','aztec','pdf417'];
+    const sup=await BarcodeDetector.getSupportedFormats();const f=want.filter(x=>sup.includes(x));
+    return f.length?new BarcodeDetector({formats:f}):null}catch(e){return null}
+}
+async function readFrame(){
+  const w=video.videoWidth,h=video.videoHeight;if(!w)return [];
+  if(det){try{return (await det.detect(video)).map(b=>b.rawValue).filter(Boolean)}catch(e){det=null}}
+  if(!window.zbarWasm)return [];
+  const s=Math.min(1,1280/Math.max(w,h));cv.width=Math.round(w*s);cv.height=Math.round(h*s);
+  cx.drawImage(video,0,0,cv.width,cv.height);
+  const sy=await zbarWasm.scanImageData(cx.getImageData(0,0,cv.width,cv.height));
+  return sy.map(x=>x.decode()).filter(Boolean);
+}
+async function loop(){
+  while(running){
+    if(!paused&&video.readyState>=2){
+      try{const texts=await readFrame();if(texts.length)onCodes(texts)}catch(e){}
+    }
+    await new Promise(r=>setTimeout(r,paused?250:90));
+  }
+}
+async function start(){
+  audioInit();
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){$('camErr').textContent='Tento prohlížeč kameru nepodporuje, nebo stránka neběží přes https.';return}
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});
+  }catch(e){$('camErr').textContent='Kameru se nepodařilo zapnout ('+(e.name==='NotAllowedError'?'přístup zamítnut – povol kameru v nastavení prohlížeče':e.name||'chyba')+').';return}
+  video.srcObject=stream;video.hidden=false;await video.play().catch(()=>{});
+  track=stream.getVideoTracks()[0];
+  try{const c=track.getCapabilities?track.getCapabilities():{};
+    if(c.focusMode&&c.focusMode.includes('continuous'))track.applyConstraints({advanced:[{focusMode:'continuous'}]}).catch(()=>{});
+    $('torch').hidden=!c.torch}catch(e){}
+  det=await makeDetector();
+  $('startBox').hidden=true;$('guide').hidden=$('hint').hidden=$('tools').hidden=false;
+  running=true;paused=false;loop();
+  setStatus(st.cur.tr?'Kamera běží – namiř na IMEI nebo SIM kartu.':'Kamera běží. Nejdřív zadej číslo centrály.');
+}
+function stop(){
+  running=false;if(stream)stream.getTracks().forEach(t=>t.stop());stream=track=null;torchOn=false;
+  video.hidden=$('guide').hidden=$('hint').hidden=$('tools').hidden=true;$('startBox').hidden=false;$('camErr').textContent='Kamera je vypnutá.';
+}
+$('start').onclick=start;$('stop').onclick=stop;
+$('torch').onclick=()=>{if(!track)return;torchOn=!torchOn;track.applyConstraints({advanced:[{torch:torchOn}]}).catch(()=>{});$('torch').textContent=torchOn?'Světlo vyp.':'Světlo'};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop()});
+
+// ---------- potvrzení ----------
+let pending=null;
+function onCodes(texts){
+  const now=Date.now();
+  for(const t of texts){
+    if((ignore.get(t)||0)>now)continue;
+    const f=classify(t),ks=Object.keys(f);
+    if(ks.length){
+      const fresh={};for(const k of ks)if(st.cur[k]!==f[k])fresh[k]=f[k];
+      if(!Object.keys(fresh).length){ignore.set(t,now+2000);continue}
+      show({raw:t,f:fresh});return;
+    }
+    show({raw:t,f:null});return;
+  }
+}
+function show(p){
+  pending=p;paused=true;beep(1);$('cam').classList.add('hit');
+  const b=$('sh-body'),a=$('sh-act');
+  if(p.f){
+    $('sh-t').textContent='Načteno – je to správně?';
+    b.innerHTML=Object.entries(p.f).map(([k,v])=>{
+      const d=dupRow(k,v,st.edit);
+      const over=st.cur[k]&&st.cur[k]!==v?`<div class="warn">Nahradí ${esc(st.cur[k])}</div>`:'';
+      return `<div class="f"><small>${NAME[k]}</small><b>${esc(v)}</b>${d>=0?`<div class="warn">Už je v řádku ${d+1}</div>`:''}${over}</div>`}).join('');
+    a.className='act';a.innerHTML='<button id="no">Znovu</button><button class="acc" id="yes">Potvrdit</button>';
+  }else{
+    $('sh-t').textContent='Kód nepoznám – kam patří?';
+    b.innerHTML=`<div class="f"><b style="font-size:20px">${esc(p.raw)}</b></div>`;
+    a.className='act many';a.innerHTML=K.map(k=>`<button data-k="${k}">${NAME[k]}</button>`).join('')+'<button id="no">Zahodit</button>';
+  }
+  $('sheet').classList.add('on');
+  setTimeout(()=>{const y=$('yes');y&&y.focus()},50);
+}
+function closeSheet(ignoreMs){
+  if(pending&&ignoreMs)ignore.set(pending.raw,Date.now()+ignoreMs);
+  pending=null;$('sheet').classList.remove('on');$('cam').classList.remove('hit');setTimeout(()=>{paused=false},350);
+}
+$('sh-act').onclick=e=>{
+  const b=e.target.closest('button');if(!b||!pending)return;
+  if(b.id==='no'){closeSheet(3000);return}
+  const f=b.id==='yes'?pending.f:{[b.dataset.k]:pending.raw.trim()};
+  Object.assign(st.cur,f);ignore.set(pending.raw,Date.now()+4000);
+  closeSheet(0);persist();
+  if(K.every(k=>st.cur[k]))saveRow();else{render();setStatus(next())}
+};
+function next(){const m=K.filter(k=>!st.cur[k]).map(k=>NAME[k]);return m.length?'Ještě chybí: '+m.join(', ')+'.':''}
+
+// ---------- řádky ----------
+function saveRow(){
+  const row={tr:st.cur.tr,imei:st.cur.imei,iccid:st.cur.iccid,t:new Date().toISOString()};let n;
+  if(st.edit!==null&&st.rows[st.edit]){row.t=st.rows[st.edit].t;st.rows[st.edit]=row;n=st.edit+1}
+  else{st.rows.push(row);n=st.rows.length;if(row.tr)st.nextTr=incTr(row.tr)}
+  const until=Date.now()+6000;for(const k of ['imei','iccid'])ignore.set(row[k],until);
+  st.cur={tr:st.nextTr||'',imei:'',iccid:''};st.edit=null;persist();render();beep(2);
+  setStatus(`Řádek ${n} uložen. Další centrála ${st.cur.tr||'–'}: namiř na IMEI a SIM.`,'ok');
+  toast('Řádek '+n+' uložen',()=>{const i=n-1;const r=st.rows[i];if(!r)return;st.rows.splice(i,1);st.cur={tr:r.tr,imei:r.imei,iccid:r.iccid};st.nextTr=r.tr;persist();render();setStatus('Uložení vráceno – řádek je zpět v kartě.')});
+}
+function setStatus(t,c){const s=$('status');s.className='status'+(c?' '+c:'');s.textContent=t}
+let tt=null,undo=null;
+function toast(m,u){$('tmsg').textContent=m;undo=u||null;$('tbtn').hidden=!u;$('toast').classList.add('on');clearTimeout(tt);tt=setTimeout(()=>$('toast').classList.remove('on'),u?6000:2500)}
+$('tbtn').onclick=()=>{if(undo){undo();undo=null}$('toast').classList.remove('on')};
+
+function render(){
+  const tr=$('f-tr');if(document.activeElement!==tr)tr.value=st.cur.tr||'';
+  for(const k of K){
+    if(k!=='tr')$('v-'+k).textContent=st.cur[k]||'';
+    const d=dupRow(k,st.cur[k],st.edit);
+    $('s-'+k).textContent=st.cur[k]?(d>=0?'!':'✓'):'';$('s-'+k).style.color=d>=0?'var(--warn)':'';
+    $('s-'+k).title=d>=0?'Už je v řádku '+(d+1):'';
+  }
+  const n=st.rows.length;
+  $('cnt').textContent=n+(n===1?' řádek':n>1&&n<5?' řádky':' řádků');
+  $('xlsx').disabled=$('copy').disabled=!n;$('wipe').hidden=!n;
+  if(!n){$('list').innerHTML='<div class="empty">Zatím nic. Uložené centrály se objeví tady.</div>';return}
+  $('list').innerHTML='<table><thead><tr><th>#</th><th>Centrála</th><th>IMEI</th><th>ICCID</th><th></th></tr></thead><tbody>'+
+    st.rows.map((r,i)=>`<tr${st.edit===i?' style="outline:2px solid var(--acc)"':''}><td class="n" data-l="#">${i+1}</td>${K.map(k=>`<td data-l="${NAME[k]}" class="${dupRow(k,r[k],i)>=0?'dup':''}">${esc(r[k]||'')}</td>`).join('')}<td class="a"><button data-r="${i}" data-a="ed">Upravit</button><button data-r="${i}" data-a="del">Smazat</button></td></tr>`).join('')+'</tbody></table>';
+}
+$('f-tr').addEventListener('input',e=>{st.cur.tr=e.target.value.trim().toUpperCase();persist();render()});
+$('f-tr').addEventListener('blur',render);
+$('list').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const i=+b.dataset.r;
+  if(b.dataset.a==='del'){
+    const r=st.rows.splice(i,1)[0];if(st.edit===i)st.edit=null;else if(st.edit>i)st.edit--;
+    persist();render();toast('Řádek '+(i+1)+' smazán',()=>{st.rows.splice(i,0,r);persist();render()});
+  }else{
+    st.edit=i;st.cur={tr:st.rows[i].tr||'',imei:'',iccid:''};persist();render();
+    setStatus(`Úprava řádku ${i+1}: naskenuj znovu IMEI a SIM (centrálu případně přepiš).`);window.scrollTo({top:0,behavior:'smooth'});
+  }
+};
+let wipeArm=null;
+$('wipe').onclick=()=>{
+  const b=$('wipe');
+  if(!wipeArm){b.textContent='Opravdu smazat vše?';b.style.color=b.style.borderColor='var(--acc)';wipeArm=setTimeout(()=>{wipeArm=null;b.textContent='Smazat vše';b.style.color=b.style.borderColor=''},4000);return}
+  clearTimeout(wipeArm);wipeArm=null;b.textContent='Smazat vše';b.style.color=b.style.borderColor='';
+  const old=st.rows;st.rows=[];st.edit=null;persist();render();toast('Tabulka smazána',()=>{st.rows=old;persist();render()});
+};
+
+// ---------- export ----------
+const aoa=()=>[['#','Centrála SWAN2','IMEI','ICCID SIM','Naskenováno'],...st.rows.map((r,i)=>[i+1,r.tr||'',r.imei||'',r.iccid||'',r.t?new Date(r.t).toLocaleString('cs-CZ'):''])];
+$('xlsx').onclick=()=>{
+  if(!window.XLSX){toast('Knihovna pro Excel se nenačetla – zkontroluj internet');return}
+  const ws=XLSX.utils.aoa_to_sheet(aoa());ws['!cols']=[{wch:5},{wch:16},{wch:18},{wch:23},{wch:20}];
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Centrály');
+  const d=new Date(),p=x=>String(x).padStart(2,'0');
+  XLSX.writeFile(wb,`SWAN2_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}.xlsx`);
+};
+$('copy').onclick=async()=>{
+  const t=aoa().map(r=>r.join('\t')).join('\n');
+  try{await navigator.clipboard.writeText(t);toast('Zkopírováno – vlož do Excelu')}catch(e){toast('Kopírování se nepovedlo')}
+};
+render();
+}
+</script>
+</body>
+</html>
