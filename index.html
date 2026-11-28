@@ -97,6 +97,7 @@ td.a{text-align:right;white-space:nowrap}td.a button{min-height:36px;padding:4px
     <div class="slot"><label>IMEI</label><span class="v" id="v-imei"></span><span class="st" id="s-imei"></span><button class="x" data-k="imei" aria-label="Smazat IMEI" hidden>×</button></div>
     <div class="slot"><label>ICCID SIM</label><span class="v" id="v-iccid"></span><span class="st" id="s-iccid"></span><button class="x" data-k="iccid" aria-label="Smazat ICCID" hidden>×</button></div>
   </div>
+  <button class="pri" id="saveBtn" disabled style="width:100%;margin-top:10px;min-height:54px;font-size:17px">Uložit do tabulky</button>
   <div class="status" id="status" aria-live="polite">Zadej číslo první centrály, spusť kameru a namiř na IMEI a SIM kartu.</div>
 
   <section>
@@ -298,7 +299,7 @@ function saveRow(){
   else{st.rows.push(row);n=st.rows.length;if(row.tr)st.nextTr=incTr(row.tr)}
   const until=Date.now()+6000;for(const k of ['imei','iccid'])ignore.set(row[k],until);
   st.cur={tr:st.nextTr||'',imei:'',iccid:''};st.edit=null;persist();render();beep(2);
-  setStatus(`Řádek ${n} uložen. Další centrála ${st.cur.tr||'–'}: namiř na IMEI a SIM.`,'ok');
+  setStatus(st.cur.tr?`Řádek ${n} uložen. Další centrála ${st.cur.tr}: namiř na IMEI a SIM.`:`Řádek ${n} uložen. Číslo centrály nekončí číslicí, další zadej ručně.`,'ok');
   toast('Řádek '+n+' uložen',()=>{const i=n-1;const r=st.rows[i];if(!r)return;st.rows.splice(i,1);st.cur={tr:r.tr,imei:r.imei,iccid:r.iccid};st.nextTr=r.tr;persist();render();setStatus('Uložení vráceno – řádek je zpět v kartě.')});
 }
 function setStatus(t,c){const s=$('status');s.className='status'+(c?' '+c:'');s.textContent=t}
@@ -315,6 +316,8 @@ function render(){
     $('s-'+k).title=d>=0?'Už je v řádku '+(d+1):'';
     document.querySelector('.x[data-k="'+k+'"]').hidden=!st.cur[k];
   }
+  const full=K.every(k=>st.cur[k]);$('saveBtn').disabled=!full;
+  $('saveBtn').textContent=st.edit!==null?'Uložit změny řádku '+(st.edit+1):'Uložit do tabulky';
   const n=st.rows.length;
   $('cnt').textContent=n+(n===1?' řádek':n>1&&n<5?' řádky':' řádků');
   $('xlsx').disabled=$('copy').disabled=!n;$('wipe').hidden=!n;
@@ -322,7 +325,8 @@ function render(){
   $('list').innerHTML='<table><thead><tr><th>#</th><th>Centrála</th><th>IMEI</th><th>ICCID</th><th></th></tr></thead><tbody>'+
     st.rows.map((r,i)=>`<tr${st.edit===i?' style="outline:2px solid var(--acc)"':''}><td class="n" data-l="#">${i+1}</td>${K.map(k=>`<td data-l="${NAME[k]}" class="${dupRow(k,r[k],i)>=0?'dup':''}">${esc(r[k]||'')}</td>`).join('')}<td class="a"><button data-r="${i}" data-a="ed">Upravit</button><button data-r="${i}" data-a="del">Smazat</button></td></tr>`).join('')+'</tbody></table>';
 }
-$('f-tr').addEventListener('input',e=>{st.cur.tr=e.target.value.trim().toUpperCase();persist();render()});
+$('f-tr').addEventListener('input',e=>{st.cur.tr=e.target.value.trim().toUpperCase();persist();render();setStatus(K.every(k=>st.cur[k])?'Vše vyplněno – klepni na Uložit do tabulky.':next())});
+$('saveBtn').onclick=()=>{if(K.every(k=>st.cur[k]))saveRow()};
 $('f-tr').addEventListener('blur',render);
 $('card').addEventListener('click',e=>{
   const b=e.target.closest('.x');if(!b)return;const k=b.dataset.k,old=st.cur[k];
